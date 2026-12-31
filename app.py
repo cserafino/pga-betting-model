@@ -44,7 +44,8 @@ if uploaded_file is not None:
     if "wave" not in field_df.columns:
         field_df["wave"] = 0
 else:
-    field_df = load_field(source="csv", csv_path="data/raw/field.csv")
+    csv_file = os.path.join(os.path.dirname(__file__), "data", "raw", "field.csv")
+    field_df = load_field(source="csv", csv_path=csv_file)
 
 players_list = field_df["player"].tolist()
 
