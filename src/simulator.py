@@ -102,6 +102,8 @@ def simulate_tournament(
             (10, top10_shares),
             (20, top20_shares),
         ]:
+            if target > n_players:
+                continue
             cutoff_score = sorted_scores[target - 1]
             strictly_better = scores < cutoff_score
             tied_at_cutoff = scores == cutoff_score
@@ -148,12 +150,14 @@ def simulate_tournament(
 
 
 if __name__ == "__main__":
-    field_df = load_sample_field(n_players=144)
+    from data_loader import load_field
+    field_df = load_field(source="csv", csv_path="data/raw/field.csv")
 
     sim_out = simulate_tournament(
         field=field_df,
         n_sims=10_000,
         field_avg_score=71.2,
+        cut_rank=min(65, len(field_df)),
         r1_wave_adj={0: -0.3, 1: 0.5},
         r2_wave_adj={0: 0.0, 1: 0.0},
         r1_lines={
