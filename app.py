@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 from data_loader import load_field
 from simulator import simulate_tournament
 from edge_finder import evaluate_kalshi, evaluate_novig, evaluate_prizepicks
+from kalshi_loader import fetch_open_golf_events, fetch_kalshi_event_markets
 
 st.set_page_config(page_title="PGA Betting Model", page_icon="⛳", layout="wide")
 st.title("⛳ PGA Tour Monte Carlo & +EV Finder")
@@ -109,10 +110,36 @@ with tab_sim:
 with tab_kalshi:
     st.subheader("Kalshi Event Contracts")
     fee_mode = st.radio("Fee Mode", ["taker", "maker"], horizontal=True)
-    default_kalshi = pd.DataFrame([
-        {"player": players_list[0], "market": "win", "price_cents": 22},
-        {"player": players_list[min(1, len(players_list)-1)], "market": "top5", "price_cents": 52},
-    ])
+
+    # Auto-fetch controls
+    col1, col2 = st.columns([2, 1])
+    with col1:
+        kw = st.text_input("Search Kalshi Golf Event (optional)", placeholder="e.g. American Express, Masters, PGA")
+    with col2:
+        st.write("")
+        st.write("")
+        if st.button("Fetch Live Kalshi Events", use_container_width=True):
+            with st.spinner("Pulling open Kalshi markets..."):
+                st.session_state["kalshi_events"] = fetch_open_golf_events(keyword=kw)
+
+    kalshi_events = st.session_state.get("kalshi_events", [])
+    if kalshi_events:
+        ev_map = {f"{e['title']} ({e['event_ticker']})": e["event_ticker"] for e in kalshi_events}
+        selected_label = st.selectbox("Select Event", list(ev_map.keys()))
+        if st.button("Load Odds for Selected Event"):
+            df_k = fetch_kalshi_event_markets(ev_map[selected_label])
+            if not df_k.empty:
+                st.session_state["kalshi_loaded_df"] = df_k[["player", "market", "price_cents"]]
+            else:
+                st.warning("No priced YES markets found for that event.")
+
+    default_kalshi = st.session_state.get(
+        "kalshi_loaded_df",
+        pd.DataFrame([
+            {"player": players_list[0], "market": "win", "price_cents": 22},
+            {"player": players_list[min(1, len(players_list)-1)], "market": "top5", "price_cents": 52},
+        ]),
+    )
     edited_kalshi = st.data_editor(default_kalshi, num_rows="dynamic", use_container_width=True, key="kalshi_editor")
     kalshi_markets = edited_kalshi.dropna().to_dict("records")
     if kalshi_markets:
