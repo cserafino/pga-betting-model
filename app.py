@@ -10,6 +10,7 @@ from data_loader import load_field
 from simulator import simulate_tournament
 from edge_finder import evaluate_kalshi, evaluate_novig, evaluate_prizepicks
 from kalshi_loader import fetch_open_golf_events, fetch_kalshi_event_markets
+from novig_loader import fetch_novig_markets
 
 st.set_page_config(page_title="PGA Betting Model", page_icon="⛳", layout="wide")
 st.title("⛳ PGA Tour Monte Carlo & +EV Finder")
@@ -147,11 +148,38 @@ with tab_kalshi:
         st.dataframe(k_res, use_container_width=True, hide_index=True)
 
 with tab_novig:
-    st.subheader("Novig American Odds")
-    default_novig = pd.DataFrame([
-        {"player": players_list[0], "market": "win", "american_odds": 350},
-        {"player": players_list[min(1, len(players_list)-1)], "market": "top5", "american_odds": -105},
-    ])
+    st.subheader("Novig Exchange (+EV)")
+
+    col1, col2 = st.columns([2, 1])
+    with col1:
+        novig_league = st.text_input("Novig League", value="PGA")
+    with col2:
+        st.write("")
+        st.write("")
+        if st.button("Fetch Live Novig Odds", use_container_width=True):
+            key_id = st.secrets.get("NOVIG_KEY_ID", "")
+            pem_str = st.secrets.get("NOVIG_PEM", "")
+            if not key_id or not pem_str:
+                st.error("Add NOVIG_KEY_ID and NOVIG_PEM in Streamlit Cloud Settings → Secrets.")
+            else:
+                with st.spinner("Pulling live Novig PGA order book..."):
+                    try:
+                        df_n = fetch_novig_markets(key_id, pem_str, league=novig_league)
+                        if not df_n.empty:
+                            st.session_state["novig_loaded_df"] = df_n[["player", "market", "american_odds"]]
+                            st.success(f"Loaded {len(df_n)} live Novig prices.")
+                        else:
+                            st.warning("No active PGA markets with resting liquidity found on Novig right now.")
+                    except Exception as e:
+                        st.error(f"Novig API error: {e}")
+
+    default_novig = st.session_state.get(
+        "novig_loaded_df",
+        pd.DataFrame([
+            {"player": players_list[0], "market": "win", "american_odds": 350},
+            {"player": players_list[min(1, len(players_list)-1)], "market": "top5", "american_odds": -105},
+        ]),
+    )
     edited_novig = st.data_editor(default_novig, num_rows="dynamic", use_container_width=True, key="novig_editor")
     novig_markets = edited_novig.dropna().to_dict("records")
     if novig_markets:
